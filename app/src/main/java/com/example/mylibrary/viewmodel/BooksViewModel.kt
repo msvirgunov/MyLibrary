@@ -1,28 +1,67 @@
 package com.example.mylibrary.viewmodel
 
-import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
-import com.example.mylibrary.model.Book
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import com.example.mylibrary.data.local.BookEntity
+import com.example.mylibrary.data.repository.BookRepository
 
-class BooksViewModel : ViewModel() {
-    // Список порожній за замовчуванням
-    private val _books = mutableStateListOf<Book>()
-    val books: List<Book> get() = _books
+class BooksViewModel(
+    private val repository: BookRepository
+) : ViewModel() {
 
-    fun addBook(book: Book) {
-        _books.add(book)
-    }
+    // Список книг як StateFlow
+    val books = repository.books.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
-    fun removeBook(bookId: String) {
-        _books.removeAll { it.id == bookId }
-    }
-
-    fun updateBook(updatedBook: Book) {
-        val index = _books.indexOfFirst { it.id == updatedBook.id }
-        if (index != -1) {
-            _books[index] = updatedBook
+    fun addBook(title: String, author: String, year: String) {
+        viewModelScope.launch {
+            repository.addBook(
+                BookEntity(title = title, author = author, year = year)
+            )
         }
     }
 
-    fun getBookById(id: String?): Book? = _books.find { it.id == id }
+    fun updateBook(id: Int, title: String, author: String, year: String) {
+        viewModelScope.launch {
+            repository.updateBook(
+                BookEntity(id = id, title = title, author = author, year = year)
+            )
+        }
+    }
+
+    fun updateRating(id: Int, title: String, author: String, year: String, rating: Float) {
+        viewModelScope.launch {
+            repository.updateBook(
+                BookEntity(id = id, title = title, author = author, year = year, rating = rating)
+            )
+        }
+    }
+
+    fun deleteBook(book: BookEntity) {
+        viewModelScope.launch {
+            repository.deleteBook(book)
+        }
+    }
+
+    fun getBookById(id: Int) = repository.getBookById(id)
+}
+
+// Фабрика для створення ViewModel з параметром
+class BooksViewModelFactory(
+    private val repository: BookRepository
+) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(BooksViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return BooksViewModel(repository) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
 }

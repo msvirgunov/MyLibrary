@@ -1,175 +1,168 @@
 package com.example.mylibrary.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import com.example.mylibrary.ui.navigation.Screen
 import com.example.mylibrary.viewmodel.BooksViewModel
-import com.example.mylibrary.ui.theme.MainBlue
-import com.example.mylibrary.ui.theme.BackgroundGray
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailsBookScreen(
-    bookId: String,
+    navController: NavController,
     viewModel: BooksViewModel,
-    onBack: () -> Unit,
-    onEdit: (String) -> Unit
+    bookId: Int
 ) {
-    val book = viewModel.getBookById(bookId)
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var localRating by remember { mutableFloatStateOf(book?.rating?.toFloat() ?: 0f) }
+    val bookFlow = remember(bookId) { viewModel.getBookById(bookId) }
+    val book by bookFlow.collectAsState(initial = null)
 
-    if (book == null) return
+    var rating by remember { mutableFloatStateOf(0f) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    // Синхронізуємо рейтинг при завантаженні
+    LaunchedEffect(book) {
+        book?.let { rating = it.rating }
+    }
+
+    if (book == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val currentBook = book!!
+
+    // Діалог підтвердження видалення
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Видалити книгу?") },
+            text = { Text("Ви впевнені, що хочете видалити «${currentBook.title}»?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteBook(currentBook)
+                    showDeleteDialog = false
+                    navController.popBackStack()
+                }) {
+                    Text("Видалити", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Скасувати")
+                }
+            }
+        )
+    }
 
     Scaffold(
-        containerColor = BackgroundGray,
         topBar = {
             TopAppBar(
-                title = { Text("Інформація", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                title = { Text("Деталі книги") },
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        navController.navigate("${Screen.AddBook.route}?bookId=${currentBook.id}")
+                    }) {
+                        Icon(Icons.Default.Edit, "Редагувати")
+                    }
+                    IconButton(onClick = { showDeleteDialog = true }) {
+                        Icon(Icons.Default.Delete, "Видалити")
+                    }
+                }
             )
         }
     ) { padding ->
         Column(
             modifier = Modifier
-                .padding(padding)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(padding)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Велика картка з іконкою книги
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Іконка книги
             Card(
-                modifier = Modifier.size(160.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MainBlue),
-                elevation = CardDefaults.cardElevation(8.dp)
+                modifier = Modifier.size(120.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.Book,
+                        Icons.Default.MenuBook,
                         contentDescription = null,
-                        modifier = Modifier.size(80.dp),
-                        tint = Color.White
+                        modifier = Modifier.size(64.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
-
+            // Інформація
+            Text(text = currentBook.title, style = MaterialTheme.typography.headlineSmall)
+            Text(text = currentBook.author, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = book.title,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = book.author,
-                fontSize = 18.sp,
-                color = MainBlue,
-                fontWeight = FontWeight.Medium
+                text = "Рік видання: ${currentBook.year}",
+                style = MaterialTheme.typography.bodyLarge
             )
 
-            Spacer(modifier = Modifier.height(40.dp))
+            HorizontalDivider()
 
-            // Картка з рейтингом
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(2.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Ваша оцінка", fontWeight = FontWeight.Bold, color = Color.Gray)
+            // Оцінка
+            Text("Оцінка: ${"%.1f".format(rating)} / 5", style = MaterialTheme.typography.titleMedium)
 
-                    Row(modifier = Modifier.padding(vertical = 8.dp)) {
-                        repeat(5) { index ->
-                            Text(
-                                text = "⭐",
-                                fontSize = 24.sp,
-
-                                modifier = Modifier
-                                    .padding(horizontal = 2.dp)
-                                    .alpha(if (index < localRating.toInt()) 1f else 0.2f)
-                            )
-                        }
-                    }
-
-                    Slider(
-                        value = localRating,
-                        onValueChange = { localRating = it },
-                        valueRange = 0f..5f,
-                        steps = 4,
-                        colors = SliderDefaults.colors(thumbColor = MainBlue, activeTrackColor = MainBlue)
+            // Зіркочки
+            Row(horizontalArrangement = Arrangement.Center) {
+                repeat(5) { index ->
+                    val starValue = index + 1
+                    RadioButton(
+                        selected = rating.toInt() >= starValue,
+                        onClick = { rating = starValue.toFloat() }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Slider(
+                value = rating,
+                onValueChange = { rating = it },
+                valueRange = 0f..5f,
+                steps = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
 
             Button(
                 onClick = {
-                    viewModel.updateBook(book.copy(rating = localRating.toInt()))
-                    onBack()
+                    viewModel.updateRating(
+                        id = currentBook.id,
+                        title = currentBook.title,
+                        author = currentBook.author,
+                        year = currentBook.year,
+                        rating = rating
+                    )
+                    navController.popBackStack()
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MainBlue)
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Зберегти та вийти", fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = { onEdit(book.id) },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) { Text("Редагувати", color = MainBlue) }
-
-                Button(
-                    onClick = { showDeleteDialog = true },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE))
-                ) { Text("Видалити", color = Color.Red) }
+                Text("Зберегти оцінку та вийти")
             }
         }
-    }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Видалити книгу?") },
-            text = { Text("Цю дію неможливо буде скасувати.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeBook(book.id)
-                    showDeleteDialog = false
-                    onBack()
-                }) { Text("Видалити", color = Color.Red) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("Скасувати") }
-            }
-        )
     }
 }
